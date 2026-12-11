@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build outputs & large binaries
+*.apk
+*.aab
+*.ipa
+*.tsbuildinfo
+
+# Workspace & Expo
+.pawnpro/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+local-ai-app/android/
+local-ai-app/ios/
+
+# Native keys & logs
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.env*.local
+.DS_Store
