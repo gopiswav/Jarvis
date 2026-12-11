@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RoomMessage, roomService } from '../services/roomService';
+import { getSupabaseConfig, setSupabaseConfig } from '../services/settingsStorage';
 
 interface RoomChatModalProps {
   visible: boolean;
@@ -21,8 +23,8 @@ interface RoomChatModalProps {
   onClose: () => void;
 }
 
-const DEFAULT_SERVER_URL =
-  Platform.OS === 'web' ? 'ws://localhost:8765' : 'ws://192.168.1.10:8765';
+const DEFAULT_SUPABASE_URL = 'https://bkwxbgmooqhzhtvhrmvi.supabase.co';
+const DEFAULT_SUPABASE_KEY = 'sb_publishable_Ak0uJENMUCPK_R3G8Y4l-g_42MEHg-x';
 
 function randomRoomCode(): string {
   return `JRV-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -35,7 +37,8 @@ export const RoomChatModal: React.FC<RoomChatModalProps> = ({
 }) => {
   const [name, setName] = useState('Boss');
   const [roomCode, setRoomCode] = useState('JARVIS-01');
-  const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER_URL);
+  const [supabaseUrl, setSupabaseUrl] = useState(DEFAULT_SUPABASE_URL);
+  const [supabaseAnonKey, setSupabaseAnonKey] = useState(DEFAULT_SUPABASE_KEY);
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [memberCount, setMemberCount] = useState(1);
@@ -47,39 +50,54 @@ export const RoomChatModal: React.FC<RoomChatModalProps> = ({
   const listRef = useRef<FlatList<RoomMessage>>(null);
 
   useEffect(() => {
-    if (!visible) {
+    if (visible) {
+      getSupabaseConfig()
+        .then((cfg) => {
+          setSupabaseUrl(cfg.url || DEFAULT_SUPABASE_URL);
+          setSupabaseAnonKey(cfg.anonKey || DEFAULT_SUPABASE_KEY);
+        })
+        .catch(() => {});
+    } else {
       roomService.disconnect();
       setConnected(false);
       setConnecting(false);
     }
   }, [visible]);
 
-  const handleJoin = () => {
-    if (!roomCode.trim() || !name.trim() || !serverUrl.trim()) return;
+  const handleJoin = async () => {
+    if (!roomCode.trim() || !name.trim()) return;
     setErrorMsg(null);
     setConnecting(true);
     setMessages([]);
 
-    roomService.connect(serverUrl, roomCode, name, {
-      onOpen: () => {
-        setConnecting(false);
-        setConnected(true);
-      },
-      onMessage: (msg) => {
-        setMessages((prev) => [...prev, msg]);
-        setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
-      },
-      onMemberCount: (count) => setMemberCount(count),
-      onError: (err) => {
-        setConnecting(false);
-        setConnected(false);
-        setErrorMsg(err);
-      },
-      onClose: () => {
-        setConnecting(false);
-        setConnected(false);
-      },
-    });
+    await setSupabaseConfig(supabaseUrl, supabaseAnonKey);
+
+    roomService.connectSupabase(
+      supabaseUrl,
+      supabaseAnonKey,
+      roomCode,
+      name,
+      {
+        onOpen: () => {
+          setConnecting(false);
+          setConnected(true);
+        },
+        onMessage: (msg) => {
+          setMessages((prev) => [...prev, msg]);
+          setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
+        },
+        onMemberCount: (count) => setMemberCount(count),
+        onError: (err) => {
+          setConnecting(false);
+          setConnected(false);
+          setErrorMsg(err);
+        },
+        onClose: () => {
+          setConnecting(false);
+          setConnected(false);
+        },
+      }
+    );
   };
 
   const handleLeave = () => {
@@ -94,7 +112,6 @@ export const RoomChatModal: React.FC<RoomChatModalProps> = ({
     setDraft('');
     roomService.sendMessage(name.trim() || 'User', text, false);
 
-    // If anyone mentions @jarvis, let Jarvis answer in the room!
     if (/@jarvis\b/i.test(text) && !jarvisBusy) {
       const prompt = text.replace(/@jarvis\b[:,]?\s*/gi, '').trim() || 'Halo!';
       setJarvisBusy(true);
@@ -123,8 +140,8 @@ export const RoomChatModal: React.FC<RoomChatModalProps> = ({
             </Text>
             <Text style={styles.subtitle}>
               {connected
-                ? `${memberCount} orang terhubung • Ketik @Jarvis untuk tanya AI`
-                : 'Terhubung antar pengguna pakai Kode Room'}
+                ? `${memberCount} orang online • Ketik @Jarvis untuk tanya AI`
+                : 'Chat jarak jauh 24 jam via Supabase Free'}
             </Text>
           </View>
           <View style={styles.headerRight}>
@@ -140,7 +157,7 @@ export const RoomChatModal: React.FC<RoomChatModalProps> = ({
         </View>
 
         {!connected ? (
-          <View style={styles.joinBox}>
+          <ScrollView contentContainerStyle={styles.joinBox}>
             <Text style={styles.label}>Nama Kamu</Text>
             <TextInput
               style={styles.input}
@@ -168,18 +185,30 @@ export const RoomChatModal: React.FC<RoomChatModalProps> = ({
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Relay Server URL (WebSocket)</Text>
+            <Text style={styles.label}>Supabase Project URL</Text>
             <TextInput
               style={styles.input}
-              value={serverUrl}
-              onChangeText={setServerUrl}
-              placeholder="ws://localhost:8765"
+              value={supabaseUrl}
+              onChangeText={setSupabaseUrl}
+              placeholder="https://xxxxx.supabase.co"
               placeholderTextColor="#64748B"
               autoCapitalize="none"
               autoCorrect={false}
             />
+
+            <Text style={styles.label}>Supabase Anon Public Key</Text>
+            <TextInput
+              style={styles.input}
+              value={supabaseAnonKey}
+              onChangeText={setSupabaseAnonKey}
+              placeholder="eyJhbGciOi..."
+              placeholderTextColor="#64748B"
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+            />
             <Text style={styles.hint}>
-              Sesama Wi-Fi: ganti localhost dengan IP PC kamu (misal ws://192.168.1.10:8765).
+              Daftar gratis tanpa kartu di supabase.com → buat project → Project Settings → Data API / API Keys. Disimpan otomatis setelah gabung.
             </Text>
 
             {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
@@ -195,7 +224,7 @@ export const RoomChatModal: React.FC<RoomChatModalProps> = ({
                 <Text style={styles.joinBtnText}>Gabung Room</Text>
               )}
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         ) : (
           <KeyboardAvoidingView
             style={{ flex: 1 }}
@@ -278,7 +307,7 @@ const styles = StyleSheet.create({
   },
   leaveText: { color: '#FECACA', fontSize: 12, fontWeight: '700' },
   closeBtn: { padding: 6 },
-  joinBox: { padding: 18, gap: 10 },
+  joinBox: { padding: 18, gap: 10, paddingBottom: 36 },
   label: {
     color: '#94A3B8',
     fontSize: 12,
@@ -375,4 +404,3 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
-

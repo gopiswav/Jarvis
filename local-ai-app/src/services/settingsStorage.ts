@@ -4,6 +4,8 @@ const SETTINGS_FILE = 'jarvis_settings.json';
 
 interface AppSettings {
   geminiApiKey?: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
 }
 
 function readSettings(): AppSettings {
@@ -31,3 +33,19 @@ export async function setGeminiApiKey(key: string): Promise<void> {
   writeSettings({ ...current, geminiApiKey: key.trim() });
 }
 
+export async function getSupabaseConfig(): Promise<{ url: string; anonKey: string }> {
+  const s = readSettings();
+  return {
+    url: s.supabaseUrl ?? '',
+    anonKey: s.supabaseAnonKey ?? '',
+  };
+}
+
+export async function setSupabaseConfig(url: string, anonKey: string): Promise<void> {
+  const current = readSettings();
+  writeSettings({
+    ...current,
+    supabaseUrl: url.trim(),
+    supabaseAnonKey: anonKey.trim(),
+  });
+}
